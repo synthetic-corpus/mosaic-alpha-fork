@@ -56,7 +56,6 @@ def compose(original_img, tiles, penalty=0.2, suffix='', file_name='',
     # 1. Initialize our mosaic object
     mosaic = MosaicImage(original_img_large, file_name=file_name)
 
-    all_tile_data_large = [list(tile.getdata()) for tile in tiles_large]
     all_tile_data_small = [list(tile.getdata()) for tile in tiles_small]
 
     work_queue = Queue()
@@ -109,8 +108,7 @@ def compose(original_img, tiles, penalty=0.2, suffix='', file_name='',
             if p.is_alive():
                 work_queue.put((EOQ_VALUE, EOQ_VALUE))
 
-        mosaic.assemble(result_queue, all_tile_data_large,
-                        WORKER_COUNT)
+        mosaic.assemble(result_queue, tiles_large, WORKER_COUNT)
         mosaic.save(suffix=suffix)
 
 
@@ -218,14 +216,16 @@ if __name__ == '__main__':
     if args.file:
         source_image = os.path.abspath(args.file)
         tile_dir = os.path.abspath(args.tiles)
+        tile_processor = TileProcessor(tile_dir)
+        has_cache = os.path.isfile(tile_processor.cache_file)
 
         if not os.path.isfile(source_image):
             show_error(f"Unable to find image file '{source_image}'")
-        elif not os.path.isdir(tile_dir):
+        elif not has_cache and not os.path.isdir(tile_dir):
             show_error(f"Unable to find tile directory '{tile_dir}'")
         else:
             # Trigger the mosaic process
-            tiles_data = TileProcessor(tile_dir).get_tiles()
+            tiles_data = tile_processor.get_tiles()
             mosaic(source_image, tiles_data,
                    penalty=args.penalty, suffix=args.suffix,
                    k_distance=args.k_distance,
@@ -240,8 +240,11 @@ if __name__ == '__main__':
         except FileNotFoundError:
             print(f"Error: Folder '{abs_folder}' not found.")
             exit(1)
+        tp = TileProcessor(tile_dir)
+        if not os.path.isfile(tp.cache_file) and not os.path.isdir(tile_dir):
+            print(f"Error: Tile directory '{tile_dir}' not found.")
+            exit(1)
         try:
-            tp = TileProcessor(tile_dir)
             tiles_data = tp.get_tiles()
         except FileNotFoundError:
             print(f"Error: Tile directory '{tile_dir}' not found.")
@@ -254,10 +257,6 @@ if __name__ == '__main__':
             if not os.path.isfile(file_path):
                 show_error(f"Unable to find image file \
                            '{file_path}'")
-                continue
-            elif not os.path.isdir(tile_dir):
-                show_error(f"Unable to find tile directory \
-                           '{tile_dir}'")
                 continue
             else:
                 # Trigger the mosaic process
