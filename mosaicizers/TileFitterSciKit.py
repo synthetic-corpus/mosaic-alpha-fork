@@ -4,9 +4,10 @@ from scipy.spatial import KDTree
 
 
 class TileFitterSciKit:
-    def __init__(self, tiles_data, match_res=5, penalty=0.02):
+    def __init__(self, tiles_data, match_res=5, penalty=0.02, k_distance=800):
         # tiles_data here is the 'small_tiles' list from TileProcessor
         self.penalty = penalty
+        self.k_distance = k_distance
         self.usages = [0.0 for x in range(len(tiles_data))]
         self.tiles_data = tiles_data
         self.match_res = match_res
@@ -23,7 +24,8 @@ class TileFitterSciKit:
         # 2. Pre-calculate average colors for the Tree
         avg_colors = [t.mean(axis=(0, 1)) for t in self.tiles_np]
         self.tree = KDTree(np.array(avg_colors))
-        print("KDTree + SSIM Hybrid Fitter Ready.")
+        print("KDTree + SSIM Hybrid Fitter Ready. "
+              f"k_distance={self.k_distance}")
 
     def fit_tiles(self, work_queue, result_queue):
         EOQ_VALUE = None  # Sentinel
@@ -32,7 +34,8 @@ class TileFitterSciKit:
                 img_data, img_coords = work_queue.get(True)
                 if img_data == EOQ_VALUE:
                     break
-                tile_index = self.get_best_fit_tile(img_data)
+                tile_index = self.get_best_fit_tile(
+                    img_data, k_distance=self.k_distance)
                 result_queue.put((img_coords, tile_index))
             except KeyboardInterrupt:
                 pass
@@ -41,18 +44,26 @@ class TileFitterSciKit:
         # Signal that this worker is done
         result_queue.put((EOQ_VALUE, EOQ_VALUE))
 
-    def get_best_fit_tile(self, img_data):
+    def get_best_fit_tile(self, img_data, k_distance=None):
         """
         img_data: A flat list of pixels (from original code's getdata())
         We convert it to NumPy to use the Tree and SSIM.
+        k_distance: neighbor count for the KDTree query.
         """
+        if k_distance is None:
+            k_distance = self.k_distance
+
         # Convert the incoming list to a 5x5x3 array
         target_np = np.array(img_data).reshape(
             (self.match_res, self.match_res, 3))
 
         # Step 1: KDTree Pruning (The "Bucket" step)
         target_avg = target_np.mean(axis=(0, 1))
-        _, indices = self.tree.query(target_avg, k=800)
+        # scipy rejects k larger than the number of tiles.
+        if k_distance > len(self.tiles_np):
+            k_distance = len(self.tiles_np)
+        _, indices = self.tree.query(target_avg, k=k_distance)
+        indices = np.atleast_1d(indices)
 
         best_raw_score = float('-inf')
         best_score = -1

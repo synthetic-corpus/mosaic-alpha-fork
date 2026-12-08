@@ -10,11 +10,15 @@ class TargetImage:
         self.enlargement_factor = enlargement_factor
         self.tile_block_size = tile_size / max(min(tile_res, tile_size), 1)
 
-    def get_data(self):
-        print('Processing main image...')
+    def get_data(self, enlargement_factor=None):
+        if enlargement_factor is None:
+            enlargement_factor = self.enlargement_factor
+        self.enlargement_factor = enlargement_factor
+
+        print(f'Processing main image at enlargement {enlargement_factor}...')
         img = Image.open(self.image_path)
-        w = img.size[0] * self.enlargement_factor
-        h = img.size[1] * self.enlargement_factor
+        w = img.size[0] * enlargement_factor
+        h = img.size[1] * enlargement_factor
         large_img = img.resize((w, h), Image.LANCZOS)
         w_diff = (w % self.tile_size) / 2
         h_diff = (h % self.tile_size) / 2

@@ -166,7 +166,7 @@ def main():
     elif args.samples:
         """ Images to become Mosaic Tiles. """
         local_dir = args.out_dir or os.path.join(mount_point, "samples")
-        prefix = args.prefix or "sample-images"
+        prefix = args.prefix or "venus-originals"
         limit = args.limit or (3 if "limit" in sys.argv else None)
         is_image = True
 
@@ -190,7 +190,8 @@ def main():
 
     elif args.download_cache:
         local_dir = args.out_dir or mount_point
-        download_cache(s3, local_dir)
+        if not download_cache(s3, local_dir):
+            sys.exit(1)
         return
 
     # --- Unified Download Execution ---
