@@ -34,10 +34,11 @@ EOQ_VALUE = None
 _global_fitter = None  # Shared across all workers
 
 
-def worker_init(tile_data, penalty):
+def worker_init(tile_data, penalty, k_distance=800):
     """This runs ONCE when each worker process starts."""
     global _global_fitter
-    _global_fitter = TileFitterOriginal(tile_data, penalty=penalty)
+    _global_fitter = TileFitterOriginal(
+        tile_data, penalty=penalty, k_distance=k_distance)
 
 
 def worker_task(work_queue, result_queue):
@@ -46,7 +47,8 @@ def worker_task(work_queue, result_queue):
     _global_fitter.fit_tiles(work_queue, result_queue)
 
 
-def compose(original_img, tiles, penalty=0.2, suffix='', file_name=''):
+def compose(original_img, tiles, penalty=0.2, suffix='', file_name='',
+            k_distance=800):
     print('Building mosaic, press Ctrl-C to abort...')
     original_img_large, original_img_small = original_img
     tiles_large, tiles_small = tiles
@@ -61,7 +63,7 @@ def compose(original_img, tiles, penalty=0.2, suffix='', file_name=''):
     result_queue = Queue()
 
     # 2a Init the Global Fitter.
-    worker_init(all_tile_data_small, penalty)
+    worker_init(all_tile_data_small, penalty, k_distance=k_distance)
     ctx = get_context('fork')  # from an import at the top
     worker_pool = []
     # 2b Rally workers.
@@ -116,14 +118,15 @@ def show_error(msg):
     print('ERROR: {}'.format(msg))
 
 
-def mosaic(img_path, tiles_data, penalty=0.2, suffix=''):
+def mosaic(img_path, tiles_data, penalty=0.2, suffix='', k_distance=800,
+           enlargement_factor=8):
     """ Takes in Tiles Data as an Agrument now """
-    image_data = TargetImage(img_path).get_data()
+    image_data = TargetImage(img_path).get_data(enlargement_factor)
     file_name = os.path.splitext(os.path.basename(img_path))[0]
     if tiles_data[0]:
         imgTimer = ProcessTimer('Single Image ')
         compose(image_data, tiles_data, penalty=penalty, suffix=suffix,
-                file_name=file_name)
+                file_name=file_name, k_distance=k_distance)
         imgTimer.finish()
     else:
         show_error("Tiles Data not properly formatted!")
@@ -140,6 +143,28 @@ if __name__ == '__main__':
         if x < 0.0 or x > 0.5:
             raise argparse.ArgumentTypeError(f"{x} is not in range \
                                              [0.01, 0.5]")
+        return x
+
+    def restricted_k(x):
+        try:
+            x = int(x)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"{x} is not an integer")
+
+        if x < 100 or x > 2000:
+            raise argparse.ArgumentTypeError(
+                f"{x} is not in range [100, 2000]")
+        return x
+
+    def restricted_enlargement(x):
+        try:
+            x = int(x)
+        except ValueError:
+            raise argparse.ArgumentTypeError(f"{x} is not an integer")
+
+        if x < 1 or x > 10:
+            raise argparse.ArgumentTypeError(
+                f"{x} is not in range [1, 10]")
         return x
 
     parser = argparse.ArgumentParser(
@@ -173,6 +198,20 @@ if __name__ == '__main__':
                         help="Set the penalty (range: 0.0 to 0.5, \
                               default: 0.2) \
                               High Penalty means less repetition of tiles")
+
+    parser.add_argument('-kdistance', '-k',
+                        dest='k_distance',
+                        type=restricted_k,
+                        default=800,
+                        help="KDTree neighbor count used when matching \
+                              tiles (range: 100 to 2000, default: 800)")
+
+    parser.add_argument('-enlargement', '-e',
+                        dest='enlargement_factor',
+                        type=restricted_enlargement,
+                        default=8,
+                        help="How many times larger the mosaic is than \
+                              the source image (range: 1 to 10, default: 8)")
     args = parser.parse_args()
 
     # Current logic: Only handle the single file mode
@@ -188,7 +227,9 @@ if __name__ == '__main__':
             # Trigger the mosaic process
             tiles_data = TileProcessor(tile_dir).get_tiles()
             mosaic(source_image, tiles_data,
-                   penalty=args.penalty, suffix=args.suffix)
+                   penalty=args.penalty, suffix=args.suffix,
+                   k_distance=args.k_distance,
+                   enlargement_factor=args.enlargement_factor)
 
     elif args.folder:
         abs_folder = os.path.abspath(args.folder)
@@ -221,5 +262,7 @@ if __name__ == '__main__':
             else:
                 # Trigger the mosaic process
                 mosaic(file_path, tiles_data,
-                       penalty=args.penalty, suffix=args.suffix)
+                       penalty=args.penalty, suffix=args.suffix,
+                       k_distance=args.k_distance,
+                       enlargement_factor=args.enlargement_factor)
         folderTimer.finish()
