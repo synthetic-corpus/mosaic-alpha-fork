@@ -15,10 +15,13 @@ class MosaicImage:
         self.tile_size = tile_size
         self.file_name = file_name
 
-    def add_tile(self, tile_data, coords):
-        img = Image.new('RGB', (self.tile_size, self.tile_size))
-        img.putdata(tile_data)
-        self.image.paste(img, coords)
+    def add_tile(self, tile, coords):
+        """tile is either a tile image or a flat list of RGB pixels."""
+        if not isinstance(tile, Image.Image):
+            img = Image.new('RGB', (self.tile_size, self.tile_size))
+            img.putdata(tile)
+            tile = img
+        self.image.paste(tile, coords)
 
     def save(self, output_dir='/mnt/ebs/mosaics', suffix='', filename=None):
         """
@@ -53,7 +56,7 @@ class MosaicImage:
         print(f"Mosaic saved to: {final_path}")
         return final_path
 
-    def assemble(self, result_queue, all_tile_data_large,
+    def assemble(self, result_queue, large_tiles,
                  worker_count):
         """
         Monitors the result_queue and assembles the image in real-time.
@@ -71,8 +74,8 @@ class MosaicImage:
                 if img_coords == EOQ_VALUE:
                     active_workers -= 1
                 else:
-                    tile_data = all_tile_data_large[best_fit_tile_index]
-                    self.add_tile(tile_data, img_coords)
+                    self.add_tile(large_tiles[best_fit_tile_index],
+                                  img_coords)
                     progress.update()
             except KeyboardInterrupt:
                 print('\nInterrupt detected, saving progress...')
