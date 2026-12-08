@@ -1,9 +1,7 @@
 #!/bin/bash
 
-export S3_STORAGE="replace-with-bucket"
-
-# Explicitly use the python binary inside your virtual environment to ensure stability
-VENV_PYTHON=".venv/bin/python3"
+cd "$(dirname "$0")"
+source ./set-values.sh
 
 echo "=== Starting Pipeline at $(date) ===" > pipeline_status.log
 

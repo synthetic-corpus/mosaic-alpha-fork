@@ -190,7 +190,8 @@ def main():
 
     elif args.download_cache:
         local_dir = args.out_dir or mount_point
-        download_cache(s3, local_dir)
+        if not download_cache(s3, local_dir):
+            sys.exit(1)
         return
 
     # --- Unified Download Execution ---

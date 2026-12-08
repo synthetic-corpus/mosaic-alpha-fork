@@ -2,6 +2,9 @@
 # It uses the videos to to the tile cache files.
 # Then uploads that same cahce to s3.
 
+cd "$(dirname "$0")"
+source ./set-values.sh
+
 echo "Downloading from videos s3..." >> pipeline_status.log
 $VENV_PYTHON -u tools/load_data_from_s3.py --videos > log_0_download.log 2>&1 || { echo "ERROR: could not download videos" >> log_0_download.log; exit 1; }
 
